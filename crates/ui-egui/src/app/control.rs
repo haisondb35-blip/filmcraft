@@ -15,18 +15,25 @@ impl FilmcraftApp {
     /// Drain queued control requests without blocking: UI requests wait for a layout pass with a 3 s deadline (except screenshots), non-UI requests run now,
     /// and hidden windows are raised and repainted.
     pub(super) fn drain_control(&mut self, ctx: &egui::Context) {
+        // The `--control` channel and the agent link's server (the ArtCraft Launcher's switch) feed the
+        // same method table.
         let rx = self.control_rx.take();
-        let now = self.now();
-        let mut reqs: Vec<(ControlRequest, f64)> = std::mem::take(&mut self.deferred);
+        let mut incoming: Vec<ControlRequest> = rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        #[cfg(not(target_arch = "wasm32"))]
+        incoming.extend(self.agents.sync(&self.session.prefs.integrations, ctx));
         // Open from the start and listed for the other Craft apps (once).
         self.assistant.share(ctx);
         // The assistant pane's own channel: requests from the assistant it started.
         if let Some(arx) = &self.assistant.control_rx {
-            while let Ok(req) = arx.try_recv() {
-                reqs.push((req, now + 3.0));
-            }
+            incoming.extend(arx.try_iter());
         }
-        while let Some(Ok(req)) = rx.as_ref().map(|r| r.try_recv()) {
+        if incoming.is_empty() && self.deferred.is_empty() && self.ui_requests.is_empty() {
+            self.control_rx = rx;
+            return;
+        }
+        let now = self.now();
+        let mut reqs: Vec<(ControlRequest, f64)> = std::mem::take(&mut self.deferred);
+        for req in incoming {
             // UI requests need rendered frames: raise the window if `ui` hasn't run recently
             // (occluded macOS windows stop running `ui`).
             if req.method.starts_with("ui.") && now - self.last_ui_time > 0.25 {

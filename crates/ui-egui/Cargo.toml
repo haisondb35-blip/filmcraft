@@ -62,6 +62,7 @@ filmcraft-codecs = { workspace = true }
 # itself stays OS-independent and web-portable)
 filmcraft-platform = { workspace = true }
 filmcraft-interchange = { workspace = true }
+filmcraft-testkit = { workspace = true }
 # A dependency's dev-dependencies do not propagate through egui_kittest: name the fonts this
 # test root needs explicitly so glyph and accessibility assertions run against the bundled faces.
 egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
@@ -80,3 +81,6 @@ toml = "1"
 # TLS as craft-update, so nothing new is built.
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 craft-update = { workspace = true }
+# Agents in the open window: the agent link (control server, token, connection file), the launcher's
+# switch and the Agents page of Settings (desktop only; the web build has no control server).
+craft-automation = { workspace = true, features = ["ui", "agents"] }
