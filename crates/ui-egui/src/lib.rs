@@ -38,9 +38,9 @@ macro_rules! tlf {
     };
 }
 
-pub mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
+pub mod assistant;
 pub mod automation;
 pub mod brand;
 pub mod calc;
