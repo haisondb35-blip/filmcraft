@@ -1216,16 +1216,16 @@ pub fn blocks(text: &str) -> Vec<Block> {
 
 /// Draw inline Markdown wrapped to the pane.
 fn rich(ui: &mut egui::Ui, text: &str, size: f32, color: egui::Color32, all_bold: bool) {
-    let t = tokens(ui.ctx());
+    let t = palette(ui);
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = ui.available_width();
     for sp in spans(text) {
         let font = if sp.code {
             egui::FontId::monospace(size - 1.0)
         } else if sp.bold || all_bold {
-            crate::theme::Tokens::semibold(size)
+            egui::FontId::proportional(size)
         } else {
-            crate::theme::Tokens::ui(size)
+            egui::FontId::proportional(size)
         };
         let format = egui::TextFormat {
             font_id: font,
@@ -1241,7 +1241,7 @@ fn rich(ui: &mut egui::Ui, text: &str, size: f32, color: egui::Color32, all_bold
 
 /// Draw a reply's Markdown: headings, lists, quotes, code, bold and italic.
 pub fn markdown(ui: &mut egui::Ui, text: &str) {
-    let t = tokens(ui.ctx());
+    let t = palette(ui);
     let size = 13.5;
     for b in blocks(text) {
         match b {
@@ -1252,7 +1252,7 @@ pub fn markdown(ui: &mut egui::Ui, text: &str) {
             Block::Item(marker, depth, rest) => {
                 ui.horizontal_top(|ui| {
                     ui.add_space(4.0 + 14.0 * depth as f32);
-                    ui.label(egui::RichText::new(marker).font(crate::theme::Tokens::ui(size)).color(t.text_dim));
+                    ui.label(egui::RichText::new(marker).font(egui::FontId::proportional(size)).color(t.text_dim));
                     ui.vertical(|ui| rich(ui, &rest, size, t.text, false));
                 });
             }
@@ -1431,22 +1431,28 @@ fn api_settings(a: &mut Assistant, ui: &mut egui::Ui) {
     }
 }
 
-/// The pane's contents (inside the task pane frame).
-/// The theme's colours for the pane and its Markdown, as the app last drew them (FilmCraft keeps
-/// them on the app, not in egui; `side_pane` stores them for the frame).
-fn tokens(ctx: &egui::Context) -> crate::theme::Tokens {
-    ctx.data(|d| d.get_temp::<crate::theme::Tokens>(egui::Id::unique("assistant_tokens")))
-        .unwrap_or_else(|| crate::theme::Tokens::for_kind(crate::theme::ThemeKind::default()))
+/// The colours of the pane and its Markdown, read from the egui visuals the framework's theme sets
+/// (the app's own palette type is gone since FilmCraft moved onto the craft UI framework).
+#[derive(Clone, Copy)]
+struct Palette {
+    text: egui::Color32,
+    text_dim: egui::Color32,
+    hover: egui::Color32,
+    panel_bg: egui::Color32,
+}
+
+fn palette(ui: &egui::Ui) -> Palette {
+    let v = ui.visuals();
+    Palette { text: v.text_color(), text_dim: v.weak_text_color(), hover: v.faint_bg_color, panel_bg: v.panel_fill }
 }
 
 /// Window > Claude: the pane in `rect`, at the right of the workspace.
 pub fn side_pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui, rect: egui::Rect) {
-    let t = app.tokens;
-    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("assistant_tokens"), t));
+    let t = palette(ui);
     ui.painter().rect_filled(rect, 0.0, t.panel_bg);
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(12.0)), |ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("AI Assistant").font(crate::theme::Tokens::semibold(15.0)).color(t.text));
+            ui.label(egui::RichText::new("AI Assistant").size(15.0).strong().color(t.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("×").on_hover_text("Close").clicked() {
                     app.assistant_open = false;
@@ -1459,7 +1465,7 @@ pub fn side_pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui, rect: egui::R
 }
 
 pub fn pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui) {
-    let t = tokens(ui.ctx());
+    let t = palette(ui);
     // The conversation follows the document on screen (each file keeps its own).
     let doc = Some((app.session.document_epoch, app.session.path.clone()));
     let a = &mut app.assistant;
@@ -1491,7 +1497,7 @@ pub fn pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui) {
     }
     ui.horizontal(|ui| {
         let mut chosen = a.provider;
-        crate::legacy_dropdown::Dropdown::from_id_salt("assistant_provider").selected_text(chosen.label()).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("assistant_provider").selected_text(chosen.label()).show_ui(ui, |ui| {
             for p in Provider::ALL {
                 ui.selectable_value(&mut chosen, p, p.label());
             }
@@ -1504,7 +1510,7 @@ pub fn pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui) {
         }
         if a.provider == Provider::Claude {
             let mut model = a.model;
-            crate::legacy_dropdown::Dropdown::from_id_salt("assistant_model").selected_text(model.label()).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("assistant_model").selected_text(model.label()).show_ui(ui, |ui| {
                 for m in ClaudeModel::ALL {
                     ui.selectable_value(&mut model, m, m.label());
                 }
@@ -1699,7 +1705,7 @@ mod tests {
     /// come back into the pane.
     #[test]
     fn a_question_comes_back_as_a_reply_with_its_steps() {
-        let mut app = crate::FilmcraftApp::new(filmcraft_engine::Session::default());
+        let mut app = crate::FilmcraftApp::new(filmcraft_engine::Session::default(), &egui::Context::default());
         let (_ctl_tx, ctl_rx) = channel();
         let ctl_rx = Mutex::new(Some(ctl_rx));
         let tokens = Arc::new(Mutex::new(Vec::new()));
