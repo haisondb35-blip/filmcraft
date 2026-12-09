@@ -37,9 +37,15 @@ fn apply_one(app: &mut FilmcraftApp, ctx: &egui::Context, edit: &TimelineEdit) {
         TimelineEdit::Playhead(event) => playhead(app, event),
         TimelineEdit::WorkArea(event) => work_area(app, event),
         TimelineEdit::MarkerSpan(event) => {
-            if let Some(span) = committed(event) {
-                let duration = app.session.active_sequence().map_or(0, |seq| seq.settings.frame_rate.frame_at(span.duration));
-                exec(app, "markers.edit", json!({"marker": span.id.0, "time": span.start.0, "durationFrames": duration}));
+            // The strip drags in ticks; a moved start lands on a frame, as a marker added at the playhead does (#1348).
+            // A start the gesture left alone (an end-handle drag) stays exactly where it was, even between frames.
+            if let Some(span) = committed(event)
+                && let Some(seq) = app.session.active_sequence()
+            {
+                let rate = seq.settings.frame_rate;
+                let unmoved = seq.markers.iter().any(|m| m.id.0 == span.id.0 && m.start == span.start);
+                let start = if unmoved { span.start } else { rate.snap_nearest(span.start).max(Tick::ZERO) };
+                exec(app, "markers.edit", json!({"marker": span.id.0, "time": start.0, "durationFrames": rate.frame_at(span.duration)}));
             }
         }
         TimelineEdit::Marker(marker) => match marker {
@@ -356,7 +362,9 @@ fn master_volume(app: &mut FilmcraftApp, event: &EditEvent<f32>) {
     let now = app.session.playhead();
     match event {
         EditEvent::Update { value, .. } => exec(app, "mixer.touch", json!({"strip": "Mix", "lane": LANE_VOLUME, "value": value, "time": now.0})),
-        EditEvent::Commit { .. } | EditEvent::Cancel { .. } => exec(app, "mixer.release", json!({"strip": "Mix", "lane": LANE_VOLUME, "time": now.0})),
+        EditEvent::Commit { .. } => exec(app, "mixer.release", json!({"strip": "Mix", "lane": LANE_VOLUME, "time": now.0})),
+        // Escape takes the touch back, samples recorded in a running pass included, as the Track Mixer's faders do
+        EditEvent::Cancel { .. } => exec(app, "mixer.release", json!({"strip": "Mix", "lane": LANE_VOLUME, "time": now.0, "cancel": true})),
         EditEvent::Set { after, .. } => exec(app, "mixer.setValue", json!({"strip": "Mix", "lane": LANE_VOLUME, "value": after})),
         _ => {}
     }
