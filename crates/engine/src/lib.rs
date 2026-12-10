@@ -26,6 +26,7 @@ pub mod graphics;
 pub mod interchange;
 pub mod keyboard;
 mod keyframe_move;
+pub mod marker_color_commands;
 mod marker_edit;
 mod marker_export;
 pub mod masks;
@@ -50,8 +51,10 @@ pub mod project_panel;
 pub mod project_tools;
 pub mod proxies;
 pub mod raw_settings;
+pub mod recent_projects;
 pub mod relink;
 pub mod remix;
+pub mod rolls;
 pub mod scene_detect;
 pub mod scopes;
 pub mod script_commands;
@@ -66,6 +69,7 @@ pub mod still_migration;
 pub mod sync;
 pub mod transcript;
 pub mod transcript_cache;
+pub mod transcript_long;
 pub mod trim;
 pub mod voiceover;
 
@@ -165,6 +169,10 @@ pub enum EngineError {
     Edit(#[from] filmcraft_edit::EditError),
     #[error("media: {0}")]
     Media(#[from] filmcraft_media::MediaError),
+    /// A project with unsaved changes would be closed, or would be replaced and they cannot be kept (a copy
+    /// could not be written, or there is nowhere to write one): the caller may pass `force: true` to discard them (#3621).
+    #[error("{0}")]
+    UnsavedChanges(String),
     #[error("{0}")]
     Other(String),
 }
@@ -223,6 +231,11 @@ pub trait Services: Send + Sync {
     /// to the output path.
     fn export_in_memory(&self) -> bool {
         false
+    }
+    /// The kind, size and date of one file (the Home page's recent projects). `None`: the host
+    /// cannot tell without reading the file, so the details stay unknown.
+    fn file_entry(&self, _path: &str) -> Option<std::io::Result<media_browser::DirEntry>> {
+        None
     }
     /// Entries of a directory with their kind, size and date (the Media Browser). The default
     /// derives them from [`Services::list_dir`] (every name a file).
@@ -287,6 +300,9 @@ impl Services for FsServices {
     }
     fn list_entries(&self, dir: &str) -> Option<std::io::Result<Vec<media_browser::DirEntry>>> {
         Some(media_browser::std_list_entries(dir))
+    }
+    fn file_entry(&self, path: &str) -> Option<std::io::Result<media_browser::DirEntry>> {
+        Some(media_browser::std_file_entry(path))
     }
     fn volumes(&self) -> Vec<media_browser::Volume> {
         media_browser::std_volumes()
@@ -536,6 +552,8 @@ pub struct Session {
     /// open/import/recovery/template). Frontends use it to discard UI state (text edits, IME
     /// owners) that belongs to the replaced document even if item ids are reused.
     pub document_epoch: u64,
+    /// The `document_epoch` the demo project (`file.openDemoProject`) was installed at; see [`Session::demo_open`].
+    pub demo_epoch: Option<u64>,
     pub saved_revision: u64,
     pub path: Option<String>,
     pub state: EditorState,
@@ -554,6 +572,9 @@ pub struct Session {
     pub prefs_path: Option<std::path::PathBuf>,
     /// Auto-save ring + crash-recovery journal (native frontends start it; None = off).
     pub persistence: Option<autosave::Persistence>,
+    /// Folders the snapshots taken before a project was replaced went to, newest last: the only places
+    /// besides the current project's own where `file.listAutoSaves` lists another project's versions.
+    pub(crate) snapshot_dirs: Vec<std::path::PathBuf>,
     /// Schema version of the file at `path` as found on disk (older = upgraded on load; the first
     /// save over it keeps a backup of the original).
     pub loaded_schema: u32,
@@ -599,7 +620,9 @@ pub struct Session {
     pub stepped: Vec<SteppedJob>,
     /// Speech recogniser for `transcript.generate` (None = the Whisper model named by the command,
     /// feature `whisper`). Hosts and tests install one here.
-    pub transcriber: Option<Arc<dyn filmcraft_speech::Transcriber>>,
+    pub transcriber: Option<Arc<dyn craft_asr::transcribe::Transcriber>>,
+    /// Physical memory currently available for long-recording planning, when the host can report it.
+    pub memory_probe: Option<fn() -> Option<u64>>,
     /// The Events panel log: failed commands, job results, auto-save errors, messages.
     pub log: panels::EventLog,
     /// Media Browser navigation (directory, back / forward history, selected files).
@@ -700,6 +723,7 @@ impl Session {
             history: History { limit: 200, ..Default::default() },
             revision: 1,
             document_epoch: 0,
+            demo_epoch: None,
             saved_revision: 1,
             path: None,
             state: EditorState {
@@ -718,6 +742,7 @@ impl Session {
             prefs: Default::default(),
             prefs_path: None,
             persistence: None,
+            snapshot_dirs: Vec::new(),
             loaded_schema: filmcraft_format::SCHEMA_VERSION,
             previews: Arc::new(previews::PreviewStore::temp()),
             mixrec: Default::default(),
@@ -740,6 +765,7 @@ impl Session {
             export_queue: Default::default(),
             stepped: Vec::new(),
             transcriber: None,
+            memory_probe: None,
             log: Default::default(),
             browser: Default::default(),
             exec_depth: 0,
@@ -914,6 +940,12 @@ impl Session {
         if clean {
             self.saved_revision = self.revision;
         }
+    }
+
+    /// The open project is the demo project, saved nowhere yet: no other document was installed since
+    /// `file.openDemoProject`, and Save As has not given it a file (from then on it is that file's project).
+    pub fn demo_open(&self) -> bool {
+        self.demo_epoch == Some(self.document_epoch) && self.path.is_none()
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -1615,6 +1647,8 @@ mod project_manager_tests;
 mod project_panel_tests;
 #[cfg(test)]
 mod proxies_tests;
+#[cfg(test)]
+mod prproj_import_tests;
 #[cfg(test)]
 mod raw_settings_tests;
 #[cfg(test)]
