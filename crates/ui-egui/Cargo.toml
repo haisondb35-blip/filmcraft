@@ -103,6 +103,8 @@ toml = "1"
 # The assistant's own-key models (OpenAI-compatible, Gemini, Ollama): the same ureq, features and
 # TLS as craft-update, so nothing new is built.
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
+# Connected displays, to choose where Full Screen on Monitor opens (Apache-2.0).
+display-info = "0.5.10"
 # Agents in the open window (`automation-agents`): the agent link (control server, token, connection file), the
 # launcher's switch and the Agents page of Settings (desktop only; the web build has no control server).
 craft = { workspace = true, features = ["update", "dialogs", "automation-agents"] }
