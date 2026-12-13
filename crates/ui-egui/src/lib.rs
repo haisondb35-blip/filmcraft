@@ -313,6 +313,7 @@ pub struct FilmcraftApp {
     /// Audio during scrubbing (#211).
     pub scrub: scrub::ScrubAudio,
     pub dialog: Option<Dialog>,
+    pub(crate) system_info: Option<panels::info_dialogs::SystemInfo>,
     pub(crate) updates_rt: updates_ui::Runtime,
     /// The native file dialog the host is showing ([`Self::pick`]).
     native_dialog: Option<native_dialogs::PendingDialog>,
@@ -476,4 +477,5 @@ pub struct GpuState {
     pub broken: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Largest texture side the device accepts.
     pub max_texture: u32,
+    pub resident_nv12: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
