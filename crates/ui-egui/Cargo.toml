@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 # The synced cloud folder every Craft app shares (crates/craft-sync): iCloud Drive and the others.
 craft-sync = { path = "../craft-sync" }
+craft-preview-policy = { workspace = true }
 # The framework, through its one facade at the workspace's one rev: each feature is a framework
 # crate the app reaches as `craft::<module>` (`behavior`, `host` and `theme` are always there).
 craft = { workspace = true, features = [
