@@ -1220,16 +1220,12 @@ fn rich(ui: &mut egui::Ui, text: &str, size: f32, color: egui::Color32, all_bold
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = ui.available_width();
     for sp in spans(text) {
-        let font = if sp.code {
-            egui::FontId::monospace(size - 1.0)
-        } else if sp.bold || all_bold {
-            egui::FontId::proportional(size)
-        } else {
-            egui::FontId::proportional(size)
-        };
+        // The interface font has no bold face here: bold is drawn in the strongest text colour.
+        let font = if sp.code { egui::FontId::monospace(size - 1.0) } else { egui::FontId::proportional(size) };
+        let strong = !sp.code && (sp.bold || all_bold);
         let format = egui::TextFormat {
             font_id: font,
-            color,
+            color: if strong { ui.visuals().strong_text_color() } else { color },
             italics: sp.italic,
             background: if sp.code { t.hover } else { egui::Color32::TRANSPARENT },
             ..Default::default()
@@ -1497,7 +1493,7 @@ pub fn pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui) {
     }
     ui.horizontal(|ui| {
         let mut chosen = a.provider;
-        egui::ComboBox::from_id_salt("assistant_provider").selected_text(chosen.label()).show_ui(ui, |ui| {
+        ui.menu_button(chosen.label(), |ui| {
             for p in Provider::ALL {
                 ui.selectable_value(&mut chosen, p, p.label());
             }
@@ -1510,7 +1506,7 @@ pub fn pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui) {
         }
         if a.provider == Provider::Claude {
             let mut model = a.model;
-            egui::ComboBox::from_id_salt("assistant_model").selected_text(model.label()).show_ui(ui, |ui| {
+            ui.menu_button(model.label(), |ui| {
                 for m in ClaudeModel::ALL {
                     ui.selectable_value(&mut model, m, m.label());
                 }
