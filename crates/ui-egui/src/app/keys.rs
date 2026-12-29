@@ -32,6 +32,10 @@ impl FilmcraftApp {
 
     /// Runs one fired command through the route chain, after the rules of its source.
     fn run_fired(&mut self, ctx: &egui::Context, mut fired: Fired) {
+        // The assistant's message box keeps the keys typed in it.
+        if fired.source == FireSource::Key && fired.phase == FirePhase::Press && crate::assistant::typing_in_box(self, ctx) {
+            return;
+        }
         // The framework's Edit ▸ Delete (bound to Delete and Backspace) is the app's Clear; the engine has no
         // `edit.delete`. Its Select All (`edit.select_all`, Cmd+A when a focused component takes no edit) is the app's
         // `edit.selectAll`, which the panel in focus routes (`menus::invoke`).

@@ -308,6 +308,8 @@ pub struct Assistant {
     /// Whether the answer in progress has said or done anything.
     answered: bool,
     pub input: String,
+    /// The message box, once drawn: while it has the keyboard, the window's shortcuts leave its keys alone.
+    input_id: Option<egui::Id>,
     /// The conversation being continued.
     pub session: Option<String>,
     running: Option<Running>,
@@ -351,6 +353,7 @@ impl Default for Assistant {
             retry: None,
             answered: false,
             input: String::new(),
+            input_id: None,
             session: None,
             running: None,
             last_note: None,
@@ -1443,6 +1446,13 @@ fn palette(ui: &egui::Ui) -> Palette {
     Palette { text: v.text_color(), text_dim: v.weak_text_color(), hover: v.faint_bg_color, panel_bg: v.panel_fill }
 }
 
+/// Whether the message box has the keyboard. The window's shortcuts skip their key presses then: the box is a plain
+/// text field the shortcut runtime does not see as typing, so a tool's letter or Delete acted on the document while a
+/// message was typed.
+pub(crate) fn typing_in_box(app: &crate::FilmcraftApp, ctx: &egui::Context) -> bool {
+    app.assistant_open && app.assistant.input_id.is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+}
+
 /// Window > Claude: the pane in `rect`, at the right of the workspace.
 pub fn side_pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui, rect: egui::Rect) {
     let t = palette(ui);
@@ -1583,6 +1593,7 @@ pub fn pane(app: &mut crate::FilmcraftApp, ui: &mut egui::Ui) {
         // The box stays editable while the assistant works: a disabled box drops the keyboard
         // focus, and the keys typed next went to the document and the app's shortcuts instead.
         let resp = egui::ScrollArea::vertical().id_salt("assistant_input_box").max_height(160.0).show(ui, |ui| ui.add(edit)).inner;
+        a.input_id = Some(resp.id);
         let enter = resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
         if enter {
             // Enter sends; Shift+Enter is a new line. Drop the newline the key typed.
